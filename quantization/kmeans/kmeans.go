@@ -1,6 +1,7 @@
 package kmeans
 
 import (
+	"fmt"
 	"image"
 	"image/color"
 	"magisterka/utils/maths"
@@ -13,6 +14,10 @@ func Quantize(img image.Image, k int, maxIterations int) (*image.RGBA, []color.R
 	height := bounds.Dy()
 	width := bounds.Dx()
 
+	if k < 1 {
+		k = 1
+	}
+
 	pixels := make([]types.Pixel, 0, width*height)
 
 	for x := bounds.Min.X; x < bounds.Max.X; x++ {
@@ -21,6 +26,14 @@ func Quantize(img image.Image, k int, maxIterations int) (*image.RGBA, []color.R
 
 			pixels = append(pixels, types.Pixel{R: float64(r >> 8), G: float64(g >> 8), B: float64(b >> 8)})
 		}
+	}
+
+	if len(pixels) == 0 {
+		palette := make([]color.RGBA, k)
+		for i := range palette {
+			palette[i] = color.RGBA{R: 0, G: 0, B: 0, A: 255}
+		}
+		return image.NewRGBA(bounds), palette
 	}
 
 	centroids := make([]types.Pixel, k)
@@ -115,6 +128,12 @@ func Quantize(img image.Image, k int, maxIterations int) (*image.RGBA, []color.R
 			B: uint8(maths.Clamp(c.B)),
 			A: 255,
 		}
+	}
+
+	if out.Bounds().Dy() != img.Bounds().Dy() || out.Bounds().Dx() != img.Bounds().Dx() {
+		fmt.Println("Source Image: ", " ", "X: ", img.Bounds().Dx(), " ", "Y: ", img.Bounds().Dy())
+		fmt.Println("Out Image: ", " ", "X: ", out.Bounds().Dx(), " ", "Y: ", out.Bounds().Dy())
+		panic("!!!Failed to keep image dimensions during quantization!!!")
 	}
 
 	return out, palette

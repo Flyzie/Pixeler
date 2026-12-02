@@ -6,6 +6,7 @@ import (
 	"image/color"
 	"image/png"
 
+	//"magisterka/dithering/bayer"
 	"magisterka/quantization/kmeans"
 	"os"
 
@@ -24,6 +25,8 @@ import (
 )
 
 func main() {
+	fmt.Println("===============PIXELER===============")
+
 	globalPadding := constants.GlobalPadding
 	screenWidth := constants.ScreenWidth
 	screenHeight := constants.ScreenHeight
@@ -55,19 +58,21 @@ func main() {
 		"normal":  {},
 		"mra":     {},
 	}
+
+	processedTextures := map[string]rl.Texture2D{
+		"diffuse": {},
+		"normal":  {},
+		"mra":     {},
+	}
+
 	mraTextures := customType.TextureSetMRA{}
 
 	cameraParams := customType.Camera{Position: rl.Vector3{X: 10.0, Y: 10.0, Z: 10.0}, Target: rl.Vector3{X: 0.0, Y: 0.0, Z: 0.0}, Up: rl.Vector3{X: 0.0, Y: 1.0, Z: 0.0}, Fov: 45.0}
 	camera := cam.InitCam(cameraParams)
 
-	sourceImage := rl.LoadTexture("imageUtils.png")
-	quantizedImage := rl.LoadTexture("output.png")
-	downscaledImage := rl.LoadTexture("downscaled.png")
-	upscaledImage := rl.LoadTexture("upscaled.png")
-	images := []rl.Texture2D{sourceImage, quantizedImage, downscaledImage, upscaledImage}
-
 	processing := false
 	showTexturesWindow := false
+	toggleView := false
 
 	var kValue float32 = 1.0
 	var downscalingValue float32 = 1.0
@@ -79,6 +84,12 @@ func main() {
 	rl.SetConfigFlags(rl.FlagMsaa4xHint)
 
 	model := rl.LoadModel("./models/cube.obj")
+
+	sourceImage := rl.LoadTexture("image.png")
+	quantizedImage := rl.LoadTexture("quantized.png")
+	downscaledImage := rl.LoadTexture("downscaled.png")
+	upscaledImage := rl.LoadTexture("upscaled.png")
+	images := []rl.Texture2D{sourceImage, quantizedImage, downscaledImage, upscaledImage}
 
 	//PBR
 	shader := rl.LoadShader("./pbr/glsl330/pbr.vs", "./pbr/glsl330/pbr.fs")
@@ -138,29 +149,45 @@ func main() {
 		rl.DrawGrid(10, 1.0)
 		rl.EndMode3D()
 
-		loadModelButton := rgui.Button(rl.NewRectangle(170, 50, 100, 40), "Load Model")
+		testButton := rgui.Button(rl.NewRectangle(float32(screenWidth)-150, 50, 100, 40), "Test")
+
+		if testButton {
+			//bayer.BayerMatrix(1)
+
+			rl.UnloadTexture(quantizedImage)
+			rl.UnloadTexture(downscaledImage)
+			rl.UnloadTexture(upscaledImage)
+
+			if sourceImage.ID == 0 {
+				panic("Failed to load initial image")
+			}
+			_, _ = processTestImage(imageUtils.RaylibTextureToImage(sourceImage), int(kValue), float64(downscalingValue))
+
+			quantizedImage = rl.LoadTexture("quantized.png")
+			downscaledImage = rl.LoadTexture("downscaled.png")
+			upscaledImage = rl.LoadTexture("upscaled.png")
+
+			images = []rl.Texture2D{
+				sourceImage,
+				quantizedImage,
+				downscaledImage,
+				upscaledImage,
+			}
+		}
+
+		loadModelButton := rgui.Button(rl.NewRectangle(constants.GlobalPadding*3.5, 50, 100, 40), "Load Model")
 		if loadModelButton {
 			path, err := dialog.File().Filter("Wavefront OBJ files", "obj", "glb", "gltf").
 				Title("Select model").Load()
 
-			if err != nil || path == "" {
-				break
+			if err == nil && path != "" {
+				rl.UnloadModel(model)
+				model = rl.LoadModel(path)
+				configureModelMaterials(&model, shader, rl.White)
 			}
-			rl.UnloadModel(model)
-
-			model = rl.LoadModel(path)
-			configureModelMaterials(&model, shader, rl.White)
 		}
 
 		quantizationBtn := gui.DrawControllButtons(&kValue, &downscalingValue)
-
-		if showTexturesWindow {
-			showTexturesWindow = !rgui.WindowBox(texturesRect, "Images")
-			gridyfy(images, texturesRect, origin, 2, 100)
-
-		} else {
-			showTexturesWindow = rgui.Button(rl.NewRectangle(constants.GlobalPadding, 50, 100, 40), "Show textures")
-		}
 
 		for i, key := range textureKeys {
 			y := 300 + float32(i*45)
@@ -190,6 +217,9 @@ func main() {
 						mraTextures.Metallic = path
 						mraTexture, err := imageUtils.ParseToMRA(mraTextures)
 						if err == nil {
+							if textures["mra"].ID != 0 {
+								rl.UnloadTexture(textures["mra"])
+							}
 							textures["mra"] = *mraTexture
 							p.TextureMapMetalness(&model.GetMaterials()[0], textures["mra"])
 						}
@@ -199,6 +229,9 @@ func main() {
 						mraTextures.Roughness = path
 						mraTexture, err := imageUtils.ParseToMRA(mraTextures)
 						if err == nil {
+							if textures["mra"].ID != 0 {
+								rl.UnloadTexture(textures["mra"])
+							}
 							textures["mra"] = *mraTexture
 							p.TextureMapMetalness(&model.GetMaterials()[0], textures["mra"])
 						}
@@ -208,6 +241,9 @@ func main() {
 						mraTextures.AO = path
 						mraTexture, err := imageUtils.ParseToMRA(mraTextures)
 						if err == nil {
+							if textures["mra"].ID != 0 {
+								rl.UnloadTexture(textures["mra"])
+							}
 							textures["mra"] = *mraTexture
 							p.TextureMapMetalness(&model.GetMaterials()[0], textures["mra"])
 						}
@@ -241,6 +277,47 @@ func main() {
 			}
 		}
 
+		if showTexturesWindow {
+			showTexturesWindow = !rgui.WindowBox(texturesRect, "Images")
+			gridyfy(images, texturesRect, origin, 2, 100)
+
+		} else {
+			showTexturesWindow = rgui.Button(rl.NewRectangle(constants.GlobalPadding, 50, 100, 40), "Show textures")
+		}
+
+		hasProcessedTextures :=
+			processedTextures["diffuse"].ID != 0 ||
+				processedTextures["normal"].ID != 0 ||
+				processedTextures["mra"].ID != 0
+
+		if toggleView {
+			if textures["diffuse"].ID != 0 {
+				p.TextureMapAlbedo(&model.GetMaterials()[0], textures["diffuse"])
+			}
+			if textures["normal"].ID != 0 {
+				p.TextureMapNormal(&model.GetMaterials()[0], textures["normal"])
+			}
+			if textures["mra"].ID != 0 {
+				p.TextureMapMetalness(&model.GetMaterials()[0], textures["mra"])
+			}
+		} else if hasProcessedTextures {
+			if textures["diffuse"].ID != 0 {
+				p.TextureMapAlbedo(&model.GetMaterials()[0], processedTextures["diffuse"])
+			}
+			if textures["normal"].ID != 0 {
+				p.TextureMapNormal(&model.GetMaterials()[0], processedTextures["normal"])
+			}
+			if textures["mra"].ID != 0 {
+				p.TextureMapMetalness(&model.GetMaterials()[0], processedTextures["mra"])
+			}
+		}
+
+		if hasProcessedTextures {
+			if rgui.Button(rl.NewRectangle(constants.GlobalPadding*3.5, 100, 100, 40), "Toggle view") {
+				toggleView = !toggleView
+			}
+		}
+
 		if quantizationBtn && !processing {
 
 			done = make(chan customType.ProcessResult)
@@ -255,19 +332,17 @@ func main() {
 				inputImages[key] = imageUtils.RaylibTextureToImage(texture)
 			}
 
-			rl.UnloadTexture(sourceImage)
-			rl.UnloadTexture(quantizedImage)
-			rl.UnloadTexture(downscaledImage)
-			rl.UnloadTexture(upscaledImage)
+			kSnapshot := int(kValue)
+			downscaleSnapshot := float64(downscalingValue)
 
 			go func() {
 				defer close(done)
 				for key, texture := range inputImages {
 					if key == "diffuse" {
-						p, resultImage := processTexture(texture, int(kValue), float64(downscalingValue), key)
+						p, resultImage := processTexture(texture, kSnapshot, downscaleSnapshot, key)
 						done <- customType.ProcessResult{Key: key, Image: resultImage, Palette: p}
 					} else {
-						_, resultImage := processTexture(texture, int(kValue), float64(downscalingValue), key)
+						_, resultImage := processTexture(texture, kSnapshot, downscaleSnapshot, key)
 						done <- customType.ProcessResult{Key: key, Image: resultImage}
 					}
 
@@ -291,6 +366,12 @@ func main() {
 				}
 				rl.UnloadImage(rayImage)
 
+				if processedTextures[result.Key].ID != 0 {
+					rl.UnloadTexture(processedTextures[result.Key])
+				}
+
+				processedTextures[result.Key] = newTexture
+
 				switch result.Key {
 				case "diffuse":
 					{
@@ -309,17 +390,6 @@ func main() {
 					}
 				}
 
-				sourceImage = rl.LoadTexture("imageUtils.png")
-				quantizedImage = rl.LoadTexture("output.png")
-				downscaledImage = rl.LoadTexture("downscaled.png")
-				upscaledImage = rl.LoadTexture("upscaled.png")
-
-				images = []rl.Texture2D{
-					sourceImage,
-					quantizedImage,
-					downscaledImage,
-					upscaledImage,
-				}
 			default:
 				rl.DrawRectanglePro(rl.NewRectangle(160, 120, 10, 10), rl.NewVector2(5, 5), float32(rotation), rl.LightGray)
 			}
@@ -331,6 +401,16 @@ func main() {
 	rl.UnloadTexture(quantizedImage)
 	rl.UnloadTexture(downscaledImage)
 	rl.UnloadTexture(upscaledImage)
+	for _, texture := range textures {
+		if texture.ID != 0 {
+			rl.UnloadTexture(texture)
+		}
+	}
+	for _, texture := range processedTextures {
+		if texture.ID != 0 {
+			rl.UnloadTexture(texture)
+		}
+	}
 	rl.UnloadModel(model)
 }
 
@@ -352,6 +432,26 @@ func processTexture(img image.Image, k int, downscalingValue float64, label stri
 	png.Encode(out3, upscaled)
 
 	//finalTexture := rl.LoadTextureFromImage(rl.NewImageFromImage(upscaled))
+
+	return palette, upscaled
+}
+
+func processTestImage(img image.Image, k int, downscalingValue float64) ([]color.RGBA, *image.RGBA) {
+
+	quantized, palette := kmeans.Quantize(img, k, 20)
+	downscaled := imageUtils.DownscaleNN(quantized, downscalingValue)
+	upscaled := imageUtils.UpscaleNN(downscaled, downscalingValue)
+
+	out, _ := os.Create("quantized.png")
+	out2, _ := os.Create("downscaled.png")
+	out3, _ := os.Create("upscaled.png")
+	defer out.Close()
+	defer out2.Close()
+	defer out3.Close()
+
+	png.Encode(out, quantized)
+	png.Encode(out2, downscaled)
+	png.Encode(out3, upscaled)
 
 	return palette, upscaled
 }

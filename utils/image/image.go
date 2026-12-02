@@ -40,6 +40,10 @@ func SaveImage(path string, img image.Image) error {
 }
 
 func DownscaleNN(img image.Image, factor float64) *image.RGBA {
+	if factor < 1 {
+		factor = 1
+	}
+
 	bounds := img.Bounds()
 	height := int(float64(bounds.Dy()) / factor)
 	width := int(float64(bounds.Dx()) / factor)
@@ -67,6 +71,10 @@ func DownscaleNN(img image.Image, factor float64) *image.RGBA {
 }
 
 func UpscaleNN(img image.Image, factor float64) *image.RGBA {
+	if factor < 1 {
+		factor = 1
+	}
+
 	bounds := img.Bounds()
 	height := int(float64(bounds.Dy()) * factor)
 	width := int(float64(bounds.Dx()) * factor)
@@ -204,3 +212,84 @@ func RaylibTextureToImage(texture rl.Texture2D) image.Image {
 
 	return img
 }
+
+/*
+func ExtractPalette(img image.Image, k int, maxIterations int) []color.RGBA {
+
+	pixels := rl.LoadImageColors(rl.NewImageFromImage(img))
+
+	centroids := make([]color.RGBA, k)
+
+	for i := 0; i < k; i++ {
+		centroids[i] = pixels[rand.Intn(len(pixels))]
+	}
+
+	pixelAssignments := make([]int, len(pixels))
+
+	for iter := 0; iter < maxIterations; iter++ {
+		for i, p := range pixels {
+			bestCluster := 0
+
+			bestDistance := maths.Distance(centroids[0], p)
+
+			for c := 1; c < k; c++ {
+				d := maths.Distance(centroids[c], p)
+
+				if d < bestDistance {
+					bestDistance = d
+					bestCluster = c
+				}
+			}
+
+			pixelAssignments[i] = bestCluster
+		}
+
+		centroidSums := make([]color.RGBA, k)
+		centroidCount := make([]int, k)
+
+		for i, cluster := range pixelAssignments {
+			centroidSums[cluster].R += pixels[i].R
+			centroidSums[cluster].G += pixels[i].G
+			centroidSums[cluster].B += pixels[i].B
+			centroidCount[cluster]++
+		}
+
+		moved := false
+
+		for c := 0; c < k; c++ {
+			if centroidCount[c] == 0 {
+				continue
+			}
+
+			newCentroid := color.RGBA{
+				R: uint8(float64(centroidSums[c].R) / float64(centroidCount[c])),
+				G: uint8(float64(centroidSums[c].G) / float64(centroidCount[c])),
+				B: uint8(float64(centroidSums[c].B) / float64(centroidCount[c])),
+			}
+
+			if maths.Distance(centroids[c], newCentroid) > 1.0 {
+				moved = true
+			}
+
+			centroids[c] = newCentroid
+		}
+
+		if !moved {
+			break
+		}
+	}
+
+	palette := make([]color.RGBA, k)
+
+	for i, c := range centroids {
+		palette[i] = color.RGBA{
+			R: uint8(maths.Clamp(float64(c.R))),
+			G: uint8(maths.Clamp(float64(c.G))),
+			B: uint8(maths.Clamp(float64(c.B))),
+			A: 255,
+		}
+	}
+
+	return palette
+}
+*/

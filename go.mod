@@ -13,4 +13,5 @@ require (
 	github.com/ebitengine/purego v0.10.1 // indirect
 	github.com/jupiterrider/ffi v0.7.0 // indirect
 	golang.org/x/exp v0.0.0-20260611194520-c48552f49976 // indirect
+	gonum.org/v1/gonum v0.17.0
 )

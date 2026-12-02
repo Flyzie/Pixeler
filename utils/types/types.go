@@ -31,3 +31,9 @@ type ProcessResult struct {
 	Image   *image.RGBA
 	Palette []color.RGBA
 }
+
+type RGBSum struct {
+	R uint64
+	G uint64
+	B uint64
+}
